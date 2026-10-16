@@ -9,6 +9,8 @@ A Model Context Protocol (MCP) server that lets MCP-compatible AI clients work w
 * List, inspect, create, update, approve, merge, and comment on pull requests
 * Fetch pull request metadata, commits, comments, and diff content for reviews
 * List repository commits
+* Read files and directories at a revision, discover branches, and inspect CI statuses, conflicts, and merge checks
+* Decline pull requests, remove your approval, and resolve comment threads
 * Read-only annotations on safe exploration tools
 * Runs over MCP stdio for clients such as Claude Desktop, Cursor, Kiro, and MCP Inspector
 
@@ -16,7 +18,7 @@ A Model Context Protocol (MCP) server that lets MCP-compatible AI clients work w
 
 * Node.js 18 or newer
 * A Bitbucket Cloud workspace
-* A Bitbucket API token or app password with repository and pull request access
+* A Bitbucket API token with repository and pull request access
 
 ## Installation
 
@@ -41,7 +43,7 @@ Set these environment variables in your MCP client configuration:
 | --- | --- |
 | `BITBUCKET_WORKSPACE` | Bitbucket workspace slug |
 | `BITBUCKET_EMAIL` | Atlassian account email |
-| `BITBUCKET_TOKEN` | Bitbucket API token or app password |
+| `BITBUCKET_TOKEN` | Bitbucket API token |
 
 Example:
 
@@ -91,9 +93,19 @@ A successful response returns repository information for the workspace.
 
 ## Tools
 
+All tools use `BITBUCKET_WORKSPACE`. `repo` accepts a repository slug or `configured-workspace/slug`; a different workspace or malformed path is rejected before the repository request. PR IDs, comment IDs, and inline line numbers must be positive integers. MCP annotations describe effects and do not grant authorization.
+
+Paginated tools accept `pageSize` (1–100, default 30) for the initial page and `next` (the previous response's exact continuation URL). With `next`, the URL is followed unchanged, preserving its page size and cursor; `pageSize` does not resize continuation pages. They fetch one page and return `{ "values": [...], "pagelen": 30, "next": "https://api.bitbucket.org/2.0/..." }`, with `next: null` when complete. Upstream `size` and `page` are preserved when available. Commits can use opaque cursors, so numeric page inputs are not offered. Continuations must target the same Bitbucket API endpoint; other origins, repositories, endpoints, and oversized `pagelen` values are rejected.
+
+**Response change:** repository, PR, commit, and review comment/commit lists now return page objects instead of arrays. Always inspect `next`, including when `values` is empty. For filtered repository pages, `size` describes the upstream collection, not the filtered count. No tool automatically fetches every page.
+
+Collection responses larger than 4 MiB fail explicitly; request a smaller initial `pageSize` if needed.
+
+File and diff reads accept `maxBytes` (default 100,000; maximum 1,048,576). Results include `truncated`, `bytesReturned`, and `maxBytes`. A truncated response is a prefix, not complete content; increase `maxBytes` within the limit if necessary. Content beyond the hard limit requires another client. Binary/non-UTF-8 file prefixes return metadata with `binary: true` and no content. Git LFS redirects return an explicit error.
+
 ### `list_repositories`
 
-Lists repositories in the configured workspace.
+Lists repositories in the configured workspace. `includePrivate` defaults to `true`; `false` filters private entries on each page while retaining continuation information. No workspace argument is required. `{}` is also valid input.
 
 Input:
 
@@ -131,6 +143,10 @@ Input:
 ### `review_pull_request`
 
 Returns pull request metadata, commits, existing comments, and diff content for review.
+
+Comments and commits are bounded page objects; continue them with `list_pull_request_comments` and `list_pull_request_commits`. Optional `pageSize` and `maxBytes` control the initial reads. `diff` remains a string, with accompanying truncation fields. `changedFilesComplete` is false for a truncated diff. Each changed file includes `oldPath`/`newPath` (null for additions/deletions); `additions` uses new-file positions and `deletions` uses old-file positions.
+
+`pullRequest.sourceCommit` and `destinationCommit` provide revisions for subsequent source reads. Use the corresponding `sourceRepository`/`destinationRepository` when present, especially for forks. A fork in another workspace requires a server configured for that workspace. Separate PR requests are not an atomic snapshot; refetch if the PR changes during review.
 
 Input:
 
@@ -191,7 +207,11 @@ Bitbucket may prevent users from approving their own pull requests depending on 
 
 ### `merge_pull_request`
 
-Merges a pull request.
+Merges a pull request. Defaults preserve previous behavior: `mergeStrategy: "merge_commit"` and `closeSourceBranch: true`, which deletes the source branch after merging. Set `closeSourceBranch: false` to retain it.
+
+Strategies: `merge_commit`, `squash`, `fast_forward`, `squash_fast_forward`, `rebase_fast_forward`, and `rebase_merge`. The destination branch's enabled `merge_strategies`, permissions, branch restrictions, and merge checks still apply; Bitbucket rejects disallowed operations. `get_branch` exposes its enabled and default strategies. See the official [branch API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/) and [merge strategies](https://support.atlassian.com/bitbucket-cloud/docs/merge-a-pull-request/).
+
+Returns `{ "httpStatus": 200, "completed": true, "pending": false, "result": {...}, "location": null }` for a confirmed merged PR. HTTP 202 returns `completed: false`, `pending: true`, the unmodified task response in `result`, and its `location` header when present. Follow up with `get_merge_task_status`; an accepted request is not a completed merge.
 
 Input:
 
@@ -205,6 +225,8 @@ Input:
 ### `comment_pull_request`
 
 Adds a comment to a pull request. Optionally provide `filePath` and `line` to make it an inline comment on a specific line in the diff.
+
+`filePath` and `line` must be provided together. `line` is a positive integer in the new file; commenting on deleted lines is not supported. With neither field, a general comment is posted. Optional `imageUrl` appends a Markdown image.
 
 General comment:
 
@@ -253,6 +275,133 @@ Input:
 }
 ```
 
+### `get_file`
+
+Read a file at an explicit revision (no default revision). Prefer a full commit hash from the PR for reviews; branch names containing slashes are supported. Metadata and content reads are pinned to the metadata's resolved commit. Directories return an error directing callers to `list_directory`.
+
+```json
+{ "repo": "my-repository", "revision": "feature/auth", "path": "src/index.ts", "maxBytes": 100000 }
+```
+
+Returns file metadata, the resolved `revision`, `content` when text, `binary`, and the byte/truncation fields described above. Files marked binary by Bitbucket return metadata without downloading content; otherwise binary detection examines only the returned prefix.
+
+### `list_directory`
+
+List files (`type: "commit_file"`) and directories (`type: "commit_directory"`) at an explicit revision. `path` defaults to `""` (root). Returns a page object plus the resolved commit hash in `revision`. **Use that returned hash as `revision` on continuation calls**, along with the same path, so moving branches cannot change the paginated snapshot.
+
+```json
+{ "repo": "my-repository", "revision": "main", "path": "src", "pageSize": 30 }
+```
+
+### `get_pull_request_statuses`
+
+List a page of CI/build statuses, preserving their reported states. An empty page does not mean CI passed.
+
+```json
+{ "repo": "my-repository", "id": 123, "pageSize": 30 }
+```
+
+### `get_pull_request_conflicts`
+
+List a page of file conflicts using Bitbucket's documented redirect to the repository `file-conflicts` endpoint. Follow `next` using the same PR inputs. If the PR commits change between calls, restart pagination. Missing endpoints or permission failures return errors, not an empty successful check.
+
+```json
+{ "repo": "my-repository", "id": 123, "pageSize": 30 }
+```
+
+### `get_pull_request_merge_checks`
+
+Returns `{ "available": true, "checks": <original API response>, "note": "..." }`. Reported check states and `blocking` fields are preserved. Missing or unconfigured checks are unknown; failed checks need not block merging. Checks that Bitbucket cannot evaluate before merging may be absent. Unavailable checks or permission failures return MCP errors, never an inferred pass. See the official [mergeability API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-mergeability-checks-get).
+
+```json
+{ "repo": "my-repository", "id": 123 }
+```
+
+### `get_pull_request_diff`
+
+Read just the diff, returning `{ "diff": "...", "truncated": false, "bytesReturned": 123, "maxBytes": 100000 }`.
+
+```json
+{ "repo": "my-repository", "id": 123, "maxBytes": 100000 }
+```
+
+### `list_pull_request_comments`
+
+List a page of comments with their original IDs, content, and inline positions (`from` for old-file lines, `to` for new-file lines).
+
+```json
+{ "repo": "my-repository", "id": 123, "pageSize": 30 }
+```
+
+### `list_pull_request_commits`
+
+List a page of PR commits, or continue the commits page returned by `review_pull_request`.
+
+```json
+{ "repo": "my-repository", "id": 123, "pageSize": 30 }
+```
+
+### `list_branches`
+
+List a page of branch details including target commits.
+
+```json
+{ "repo": "my-repository", "pageSize": 30 }
+```
+
+### `get_branch`
+
+Get a branch's details, target commit, and configured merge strategies. Do not include a `refs/heads/` prefix.
+
+```json
+{ "repo": "my-repository", "branch": "feature/auth" }
+```
+
+### `get_merge_task_status`
+
+Read an asynchronous merge task. Take `taskId` from the merge response, or the last segment of its task-status link. `task_status: "PENDING"` means unfinished; `"SUCCESS"` includes `merge_result`. Failures return an error. This tool never initiates a merge or automatically polls.
+
+```json
+{ "repo": "my-repository", "id": 123, "taskId": "returned-task-id" }
+```
+
+### `decline_pull_request`
+
+Decline the specified PR.
+
+```json
+{ "repo": "my-repository", "id": 123 }
+```
+
+### `unapprove_pull_request`
+
+Remove the authenticated user's approval, leaving other reviewers' approvals intact.
+
+```json
+{ "repo": "my-repository", "id": 123 }
+```
+
+### `resolve_comment`
+
+Resolve the thread identified by its comment ID using the documented comment resolution endpoint.
+
+```json
+{ "repo": "my-repository", "id": 123, "commentId": 456 }
+```
+
+Mutations return the API response; documented empty success bodies return `{ "success": true }`. HTTP failures return MCP error results.
+
+## Required scopes
+
+| Operations | API token scopes | OAuth scopes |
+| --- | --- | --- |
+| Repositories, commits, source, branches | `read:repository:bitbucket` | `repository` |
+| PR reads, comments, statuses, merge checks, task status | `read:pullrequest:bitbucket` | `pullrequest` |
+| PR diff/conflicts (including repository redirect) | Both read scopes above | `pullrequest`, `repository` |
+| PR creation, updates, comments, approvals, merges, declines, unapproval, requests for changes, comment resolution | `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket` | `pullrequest:write` |
+
+Scopes do not override repository permissions or restrictions. The server uses email/API-token Basic authentication; the OAuth column documents endpoint requirements for comparison. Endpoint availability and response semantics follow the official [pull request API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/), [source API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/), [refs API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/), and [pagination guidance](https://developer.atlassian.com/cloud/bitbucket/rest/intro/#pagination).
+
 ## Development
 
 Install dependencies:
@@ -267,6 +416,15 @@ Run in development mode:
 npm run dev
 ```
 
+Run mocked regression tests (Node.js 18.19+ for the test loader) and check types:
+
+```bash
+npm test
+npx tsc --noEmit
+```
+
+Tests exercise MCP handlers and schemas through in-memory transports and use an Axios adapter. They require no real credentials and perform no live repository mutations.
+
 Build:
 
 ```bash
@@ -280,8 +438,6 @@ npm run pack:dry-run
 ```
 
 ## Publishing
-
-The unscoped `bitbucket-mcp` package name is already used on npm, so this package is configured as `bitbucket-cloud-mcp-server`.
 
 Before publishing, confirm you are logged in:
 
