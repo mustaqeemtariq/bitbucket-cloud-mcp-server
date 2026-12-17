@@ -1,6 +1,6 @@
 {
   "name": "bitbucket-cloud-mcp-server",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "icon": "./.claude-plugin/icon.png",
   "privacyPolicyUrl": "https://bitbucket-mcp.up.railway.app/privacy",
   "description": "Sign in to Bitbucket Cloud to explore repositories, review changes, and manage pull requests.",
