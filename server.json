@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mustaqeemtariq/bitbucket-cloud-mcp-server",
+  "title": "Bitbucket Cloud MCP Server",
+  "description": "Access Bitbucket Cloud repositories, pull requests, commits, and reviews.",
+  "version": "2.1.0",
+  "repository": {
+    "url": "https://github.com/mustaqeemtariq/bitbucket-cloud-mcp-server",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "bitbucket-cloud-mcp-server",
+      "version": "2.1.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "BITBUCKET_WORKSPACE",
+          "description": "The one Bitbucket workspace this local server may access.",
+          "isRequired": true
+        },
+        {
+          "name": "BITBUCKET_EMAIL",
+          "description": "Email address associated with the Bitbucket API token.",
+          "isRequired": true
+        },
+        {
+          "name": "BITBUCKET_TOKEN",
+          "description": "Your Bitbucket API token. Never commit this value.",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://bitbucket-mcp.up.railway.app/mcp"
+    }
+  ]
+}

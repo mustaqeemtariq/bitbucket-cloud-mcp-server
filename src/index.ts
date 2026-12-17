@@ -1,18 +1,11 @@
 #!/usr/bin/env node
-import "dotenv/config";
+import { config as loadEnv } from "dotenv";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  listRepositories, listPullRequests, getPullRequest, createPullRequest, updatePullRequest,
-  approvePullRequest, mergePullRequest, addComment, requestChanges, listCommits,
-  getPullRequestDiff, getPullRequestComments, getPullRequestCommits, getMergeTaskStatus,
-  getFile, listDirectory, getPullRequestStatuses, getPullRequestConflicts,
-  getPullRequestMergeChecks, listBranches, getBranch, declinePullRequest,
-  unapprovePullRequest, resolveComment, mergeStrategies, defaultMaxBytes, maxReadBytes,
-} from "./bitbucket.js";
+import { createBitbucketClient, mergeStrategies, defaultMaxBytes, maxReadBytes, type BitbucketClient } from "./bitbucket.js";
 
 function jsonResult(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data === undefined || data === "" ? { success: true } : data, null, 2) }] };
@@ -126,7 +119,15 @@ const maxBytes = z.number().int().min(1).max(maxReadBytes).default(defaultMaxByt
 const readOnly = { readOnlyHint: true };
 const mutation = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 
-export function createServer() {
+export function createServer(api: BitbucketClient) {
+  const {
+    listRepositories, listPullRequests, getPullRequest, createPullRequest, updatePullRequest,
+    approvePullRequest, mergePullRequest, addComment, requestChanges, listCommits,
+    getPullRequestDiff, getPullRequestComments, getPullRequestCommits, getMergeTaskStatus,
+    getFile, listDirectory, getPullRequestStatuses, getPullRequestConflicts,
+    getPullRequestMergeChecks, listBranches, getBranch, declinePullRequest,
+    unapprovePullRequest, resolveComment,
+  } = api;
   // package.json exists beside dist/ in the published npm package as well as in source checkouts.
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   const server = new McpServer({ name: "bitbucket-cloud-mcp-server", version });
@@ -329,7 +330,34 @@ export function createServer() {
   return server;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  await createServer().connect(new StdioServerTransport());
+async function main() {
+  const mode = process.argv[2];
+  if (mode === "--login" || mode === "--logout" || mode === "--oauth") {
+    if (mode === "--login") loadEnv({ quiet: true });
+    const { localOAuth } = await import("./local-oauth.js");
+    const config = await localOAuth(mode);
+    if (config) await createServer(createBitbucketClient(config)).connect(new StdioServerTransport());
+    return;
+  }
+  loadEnv({ quiet: true });
+  const workspace = process.env.BITBUCKET_WORKSPACE;
+  const email = process.env.BITBUCKET_EMAIL;
+  const token = process.env.BITBUCKET_TOKEN;
+  if (!workspace) throw new Error("BITBUCKET_WORKSPACE is not configured");
+  if (!email) throw new Error("BITBUCKET_EMAIL is not configured");
+  if (!token) throw new Error("BITBUCKET_TOKEN is not configured");
+  const api = createBitbucketClient({
+    workspace,
+    authorization: `Basic ${Buffer.from(`${email}:${token}`).toString("base64")}`,
+    authenticationError: "Authentication failed. Check BITBUCKET_EMAIL and BITBUCKET_TOKEN.",
+  });
+  await createServer(api).connect(new StdioServerTransport());
   console.error("Bitbucket MCP Server started");
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  await main().catch(error => {
+    console.error(error instanceof Error ? error.message : "Bitbucket startup failed");
+    process.exitCode = 1;
+  });
 }

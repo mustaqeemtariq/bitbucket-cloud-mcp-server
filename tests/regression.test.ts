@@ -10,15 +10,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-process.env.BITBUCKET_WORKSPACE = "test-workspace";
-process.env.BITBUCKET_EMAIL = "test@example.invalid";
-process.env.BITBUCKET_TOKEN = "mock-token";
-const api = await import("../src/bitbucket.js");
+const { createBitbucketClient, mergeStrategies } = await import("../src/bitbucket.js");
+const api = createBitbucketClient({ workspace: "test-workspace", authorization: "Basic mock-token" });
 const { createServer, parseDiffFiles } = await import("../src/index.js");
 const base = "/repositories/test-workspace/repo";
 const origin = "https://api.bitbucket.org/2.0";
 const hash = "a".repeat(40);
-const server = createServer();
+const server = createServer(api);
 const client = new Client({ name: "regression-tests", version: "1.0.0" });
 let calls: InternalAxiosRequestConfig[] = [];
 
@@ -58,6 +56,29 @@ beforeEach(() => {
   mock(config => { throw new Error(`Unexpected HTTP request: ${config.method} ${config.url}`); });
 });
 after(async () => { await client.close(); await server.close(); });
+
+test("interleaved scoped clients preserve their workspace and credentials", async () => {
+  const first = createBitbucketClient({ workspace: "first", authorization: "Bearer first-token" });
+  const second = createBitbucketClient({ workspace: "second", authorization: "Bearer second-token" });
+  let releaseFirst!: () => void;
+  const secondStarted = new Promise<void>(resolve => { releaseFirst = resolve; });
+  const seen: { url: string | undefined; authorization: unknown }[] = [];
+  const adapter: AxiosAdapter = async config => {
+    if (config.url?.includes("/first/")) await secondStarted;
+    else releaseFirst();
+    seen.push({ url: config.url, authorization: config.headers.get("Authorization") });
+    return { data: { id: 1 }, status: 200, statusText: "200", headers: new AxiosHeaders(), config };
+  };
+  first.bitbucket.defaults.adapter = adapter;
+  second.bitbucket.defaults.adapter = adapter;
+  await Promise.all([first.getPullRequest("repo", 1), second.getPullRequest("repo", 1)]);
+  assert.deepEqual(seen, [
+    { url: "/repositories/second/repo/pullrequests/1", authorization: "Bearer second-token" },
+    { url: "/repositories/first/repo/pullrequests/1", authorization: "Bearer first-token" },
+  ]);
+  await assert.rejects(first.getPullRequest("second/repo", 1), /configured-workspace/);
+  await assert.rejects(second.getPullRequest("first/repo", 1), /configured-workspace/);
+});
 
 test("diff replacement starts at the hunk position, including header context", () => {
   const files = parseDiffFiles("diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -10,2 +10,2 @@ function context\n-old\n+new\n unchanged\n");
@@ -185,7 +206,7 @@ test("merge defaults and all documented strategies are passed through", async ()
   assert.equal(result.completed, true);
   assert.equal(result.pending, false);
   assert.deepEqual(JSON.parse(calls[0].data), { merge_strategy: "merge_commit", close_source_branch: true });
-  for (const mergeStrategy of api.mergeStrategies) {
+  for (const mergeStrategy of mergeStrategies) {
     await call("merge_pull_request", { repo: "repo", id: 1, mergeStrategy, closeSourceBranch: false });
     assert.deepEqual(JSON.parse(calls.at(-1)!.data), { merge_strategy: mergeStrategy, close_source_branch: false });
   }

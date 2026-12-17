@@ -1,0 +1,14 @@
+{
+  "name": "bitbucket-cloud-mcp-server",
+  "version": "2.1.0",
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://bitbucket-mcp.up.railway.app/privacy",
+  "description": "Sign in to Bitbucket Cloud to explore repositories, review changes, and manage pull requests.",
+  "author": { "name": "Mustaqeem Tariq" },
+  "mcpServers": {
+    "bitbucket": {
+      "type": "http",
+      "url": "https://bitbucket-mcp.up.railway.app/mcp"
+    }
+  }
+}

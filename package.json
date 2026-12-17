@@ -1,6 +1,7 @@
 {
   "name": "bitbucket-cloud-mcp-server",
-  "version": "2.0.0",
+  "version": "2.1.0",
+  "mcpName": "io.github.mustaqeemtariq/bitbucket-cloud-mcp-server",
   "description": "A Model Context Protocol server for Bitbucket Cloud repositories, pull requests, commits, and reviews.",
   "main": "dist/index.js",
   "type": "module",
@@ -8,13 +9,18 @@
     "bitbucket-cloud-mcp-server": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "docs",
+    "plugins",
+    "server.json"
   ],
   "scripts": {
     "start": "node dist/index.js",
+    "start:http": "node dist/http.js",
     "dev": "nodemon --watch './**/*.ts' --exec 'tsx' ./src/index.ts",
     "build": "tsc",
-    "test": "node --import tsx tests/regression.test.ts",
+    "test": "node --import tsx --test tests/regression.test.ts tests/hosted.test.ts tests/local-oauth.test.ts",
+    "test:hosted": "node --import tsx --test tests/hosted.test.ts",
     "prepublishOnly": "npm run build",
     "pack:dry-run": "npm pack --dry-run"
   },
@@ -44,13 +50,19 @@
     "access": "public"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "axios": "^1.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@napi-rs/keyring": "^2.1.3",
+    "axios": "^1.20.0",
     "dotenv": "^17.4.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.1",
+    "proper-lockfile": "^4.1.2",
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^25.9.2",
+    "@types/proper-lockfile": "^4.1.4",
     "nodemon": "^3.1.14",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"

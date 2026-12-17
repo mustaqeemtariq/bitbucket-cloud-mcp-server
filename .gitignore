@@ -6,7 +6,7 @@ node_modules/
 
 dist/
 build/
-coverage/
+*.tgz
 
 # Logs
 
@@ -20,10 +20,8 @@ pnpm-debug.log*
 # Environment variables
 
 .env
-.env.local
-.env.development
-.env.production
-.env.test
+.env.*
+!.env.example
 
 # TypeScript
 
@@ -58,20 +56,19 @@ temp/
 coverage/
 .nyc_output/
 
-# Lock files (optional)
-
-# package-lock.json
-
-# yarn.lock
-
-# pnpm-lock.yaml
-
 # Local development configs
 
 *.local.json
+/IMPLEMENTATION_PLAN.md
+/.mcp.json
+/.cursor/mcp.json
+/.codex/config.toml
 
 # Runtime files
 
+data/
+auth.enc
+auth.enc.tmp
 pids/
 *.pid
 *.seed

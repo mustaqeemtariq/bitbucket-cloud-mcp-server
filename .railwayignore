@@ -1,0 +1,13 @@
+/*
+!/.dockerignore
+!/Dockerfile
+!/docker-entrypoint.sh
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/docs/
+/docs/*
+!/docs/privacy.html
+!/src/
+/src/*
+!/src/*.ts

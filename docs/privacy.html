@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Bitbucket Cloud MCP Server</title>
+<style>
+  body { margin: 0 auto; max-width: 42rem; padding: 3rem 1.25rem; color: #142338; font: 1rem/1.6 system-ui, sans-serif }
+  h1, h2 { line-height: 1.2; letter-spacing: -.025em }
+  h2 { margin-top: 2rem; font-size: 1.25rem }
+  a { color: #064faa }
+  small { color: #475b74 }
+</style>
+<main>
+  <small>BITBUCKET CLOUD MCP SERVER · 17 DECEMBER 2026</small>
+  <h1>Privacy policy</h1>
+  <p>Mustaqeem Tariq operates this independent service on Railway. This policy covers the hosted endpoint at <code>bitbucket-mcp.up.railway.app</code>. When you run the server locally or use a different host, that installation handles your requests separately.</p>
+  <h2>What happens when you connect</h2>
+  <p>You sign in on Bitbucket. The service receives OAuth credentials, your Bitbucket user ID and workspace information. It uses them to verify access and associate your MCP client with one workspace. A temporary browser cookie ties the login to your browser for up to ten minutes.</p>
+  <h2>What your client can access</h2>
+  <p>The server sends tool requests to Bitbucket using your permissions and returns results to your MCP client. These can include private source files, diffs, commit authors, repository names, reviews and comments. Tools can also change Bitbucket data, including creating, approving and merging pull requests. Check the client’s tool permissions before connecting.</p>
+  <p>Your client may share results with its AI provider. Check that provider’s retention and training settings before requesting private code. Bitbucket keeps changes made through tools under its own policies.</p>
+  <h2>Storage and retention</h2>
+  <ul>
+    <li>The service encrypts its authorization store on a Railway volume. It holds client registrations, pending logins, Bitbucket credentials, workspace and account identifiers, and hashes of the tokens issued to MCP clients.</li>
+    <li>Login state expires after ten minutes, authorization codes after two minutes and service access tokens after one hour. Connections and their refresh tokens expire after 90 days or earlier on revocation. The server clears expired records on subsequent store maintenance. Client registrations can remain until evicted or removed.</li>
+    <li>The authorization store does not keep repository files or tool results. Operational logs can contain IP addresses, request paths, repository identifiers, status codes and error details. Railway processes infrastructure logs separately under its own retention settings.</li>
+  </ul>
+  <h2>Disconnect or request deletion</h2>
+  <p>Use your client’s OAuth revocation action if available. The service’s <code>/revoke</code> endpoint removes the associated connection and credentials. Removing a client configuration alone may leave access active. Revoke the authorized app in Bitbucket settings to withdraw upstream access. Disconnecting cannot undo repository changes or remove copies already received by your client.</p>
+  <p>For privacy or deletion requests, use the contact information on <a href="https://github.com/mustaqeemtariq">Mustaqeem Tariq’s GitHub profile</a>. Keep account details private. Never post tokens, secrets or private code in a public issue.</p>
+  <p><a href="https://www.atlassian.com/legal/privacy-policy">Atlassian privacy policy</a> · <a href="https://railway.com/legal/privacy">Railway privacy policy</a></p>
+</main>
+</html>

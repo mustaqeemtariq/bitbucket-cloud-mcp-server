@@ -1,7 +1,14 @@
-# Bitbucket Cloud MCP Server
+# <img src="plugins/bitbucket/.claude-plugin/icon.png" width="40" alt=""> Bitbucket Cloud MCP Server
 [![npm version](https://img.shields.io/npm/v/bitbucket-cloud-mcp-server)](https://www.npmjs.com/package/bitbucket-cloud-mcp-server)
 
-A Model Context Protocol (MCP) server that lets MCP-compatible AI clients work with Bitbucket Cloud repositories, pull requests, commits, comments, approvals, and merges.
+Explore repositories, review diffs, and manage pull requests from your AI client. This independent Model Context Protocol (MCP) server provides [25 tools](#tools) for Bitbucket Cloud.
+
+| Connection | What you need |
+| --- | --- |
+| [Hosted browser login](#hosted-installation) | A Bitbucket account and an MCP client with HTTP and OAuth support |
+| [Local browser login](#local-browser-login) | A checkout of this repository, Node.js, a Bitbucket OAuth consumer and an OS credential store |
+| [Local API token](#local-installation-stdio) | Node.js, a workspace slug, your Atlassian email and an API token |
+| [Self-hosted HTTP](docs/hosting.md) | An HTTPS endpoint, persistent storage and an OAuth consumer |
 
 ## Features
 
@@ -12,15 +19,52 @@ A Model Context Protocol (MCP) server that lets MCP-compatible AI clients work w
 * Read files and directories at a revision, discover branches, and inspect CI statuses, conflicts, and merge checks
 * Decline pull requests, remove your approval, and resolve comment threads
 * Read-only annotations on safe exploration tools
-* Runs over MCP stdio for clients such as Claude Desktop, Cursor, Kiro, and MCP Inspector
+* Runs over MCP stdio, or an optional authenticated hosted Streamable HTTP endpoint at `/mcp`
 
-## Requirements
+## Hosted installation
+
+Use `https://bitbucket-mcp.up.railway.app/mcp` in your client. No npm installation or personal OAuth consumer is required. For Codex, run the following commands.
+
+```sh
+codex mcp add bitbucket-hosted --url https://bitbucket-mcp.up.railway.app/mcp
+codex mcp login bitbucket-hosted
+```
+
+`bitbucket-hosted` is a local alias. You can use `bitbucket` in both commands if that name is available.
+
+Review the [privacy policy](https://bitbucket-mcp.up.railway.app/privacy) and requested permissions before approving. The hosted service stores encrypted OAuth credentials and can read private code and manage pull requests with your permissions. The endpoint runs on a Railway trial and may go offline when credits expire.
+
+If you have multiple workspaces, choose one in the browser. Otherwise the server selects your only workspace. Try asking your client to “List my open pull requests in `my-repo`” or “Summarize the changes in pull request 42 in `my-repo`.”
+
+See [client setup](docs/clients.md) for Claude Code, Cursor and VS Code, or [self-hosting](docs/hosting.md) to run your own server.
+
+## Local browser login
+
+This checkout supports Bitbucket OAuth over local stdio. No public endpoint or API token is needed. [Bitbucket's authorization code flow](https://developer.atlassian.com/cloud/bitbucket/oauth-2/) requires a consumer key and secret. Create a separate consumer for your own machine. Never distribute its secret with a plugin.
+
+1. In [Bitbucket workspace settings](https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/), add an OAuth consumer. Set the callback to exactly `http://127.0.0.1:53682/oauth/callback`. Enable Account Read, Repositories Read and Pull requests Write (`account`, `repository`, `pullrequest:write`).
+2. In the project root, set these variables in your shell or in the ignored `.env` file. Keep the file private.
+
+   ```dotenv
+   BITBUCKET_WORKSPACE=your-workspace-slug
+   BITBUCKET_OAUTH_KEY=your-consumer-key
+   BITBUCKET_OAUTH_SECRET=your-consumer-secret
+   ```
+
+3. Run `npm ci`, `npm run build`, then `node dist/index.js --login`. Approve access in a browser on the same machine. Wait for the terminal to confirm login. Port 53682 must be free during login.
+4. Configure the MCP client to launch `node` with arguments `["/absolute/path/to/dist/index.js", "--oauth"]`. See [client configuration](docs/clients.md). No credentials need to be passed to the client.
+
+The server stores one login per OS user in the system credential store (Linux requires an unlocked Secret Service). This includes the consumer credentials for automatic refresh. You can remove the OAuth variables from `.env` after login. Logging in again replaces the workspace and session. Restart connected clients after switching accounts.
+
+Run `node dist/index.js --logout` to delete the saved login. Revoke the app separately in Bitbucket settings to invalidate upstream access. If authorization expires, repeat login.
+
+## Local installation (stdio)
+
+### API-token requirements
 
 * Node.js 18 or newer
 * A Bitbucket Cloud workspace
-* A Bitbucket API token with repository and pull request access
-
-## Installation
+* A Bitbucket API token with the [required scopes](#required-scopes)
 
 Run without installing:
 
@@ -35,7 +79,7 @@ npm install -g bitbucket-cloud-mcp-server
 bitbucket-cloud-mcp-server
 ```
 
-## Configuration
+### Configuration
 
 Set these environment variables in your MCP client configuration:
 
@@ -80,12 +124,12 @@ If you installed the package globally, you can use the binary directly:
 }
 ```
 
-## Verify Credentials
+### Verify API-token credentials
 
-Before running the MCP server, verify Bitbucket access:
+Use your account email and workspace slug below. Enter your API token at the password prompt to keep it out of shell history.
 
 ```bash
-curl -u "my-email@example.com:my-api-token" \
+curl -u "my-email@example.com" \
   "https://api.bitbucket.org/2.0/repositories/my-workspace"
 ```
 
@@ -400,14 +444,16 @@ Mutations return the API response; documented empty success bodies return `{ "su
 | PR diff/conflicts (including repository redirect) | Both read scopes above | `pullrequest`, `repository` |
 | PR creation, updates, comments, approvals, merges, declines, unapproval, requests for changes, comment resolution | `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket` | `pullrequest:write` |
 
-Scopes do not override repository permissions or restrictions. The server uses email/API-token Basic authentication; the OAuth column documents endpoint requirements for comparison. Endpoint availability and response semantics follow the official [pull request API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/), [source API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/), [refs API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/), and [pagination guidance](https://developer.atlassian.com/cloud/bitbucket/rest/intro/#pagination).
+Scopes do not override repository permissions or restrictions. Browser login requires `account`, `repository` and `pullrequest:write` on the OAuth consumer. Local API-token mode uses Basic authentication with your Atlassian email and API token.
+
+See the official [pull request API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/), [source API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/), [refs API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/), and [pagination guidance](https://developer.atlassian.com/cloud/bitbucket/rest/intro/#pagination).
 
 ## Development
 
 Install dependencies:
 
 ```bash
-npm install
+npm ci
 ```
 
 Run in development mode:
@@ -423,7 +469,7 @@ npm test
 npx tsc --noEmit
 ```
 
-Tests exercise MCP handlers and schemas through in-memory transports and use an Axios adapter. They require no real credentials and perform no live repository mutations.
+Tests cover MCP tools, stdio, hosted HTTP and browser login. They use local listeners and mock Bitbucket responses, so no real credentials are required.
 
 Build:
 
