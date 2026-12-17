@@ -23,20 +23,107 @@ Explore repositories, review diffs, and manage pull requests from your AI client
 
 ## Hosted installation
 
-Use `https://bitbucket-mcp.up.railway.app/mcp` in your client. No npm installation or personal OAuth consumer is required. For Codex, run the following commands.
+Connect with your Bitbucket account. You don't need to install the npm package, generate an API token, or register an OAuth consumer.
+
+**Remote MCP URL**
+
+```text
+https://bitbucket-mcp.up.railway.app/mcp
+```
+
+Review the [privacy policy](https://bitbucket-mcp.up.railway.app/privacy) before approving access. The hosted service stores encrypted OAuth credentials and can read private code and manage pull requests with your permissions. The endpoint runs on a Railway trial and may go offline when credits expire.
+
+**Choose your client** · [Codex](#codex) · [Claude Code](#claude-code) · [Claude Desktop and web](#claude-desktop-and-web) · [Cursor](#cursor) · [VS Code](#vs-code-with-github-copilot) · [Gemini CLI](#gemini-cli) · [OpenCode](#opencode) · [Other agents](#other-mcp-agents)
+
+### Codex
+
+Run these commands in your terminal. The alias `bitbucket-hosted` lets you keep an existing local `bitbucket` server. You can use any unused name in both commands.
 
 ```sh
 codex mcp add bitbucket-hosted --url https://bitbucket-mcp.up.railway.app/mcp
 codex mcp login bitbucket-hosted
 ```
 
-`bitbucket-hosted` is a local alias. You can use `bitbucket` in both commands if that name is available.
+### Claude Code
 
-Review the [privacy policy](https://bitbucket-mcp.up.railway.app/privacy) and requested permissions before approving. The hosted service stores encrypted OAuth credentials and can read private code and manage pull requests with your permissions. The endpoint runs on a Railway trial and may go offline when credits expire.
+Run this command from your project directory. Add `--scope user` before `bitbucket` to make it available across projects.
 
-If you have multiple workspaces, choose one in the browser. Otherwise the server selects your only workspace. Try asking your client to “List my open pull requests in `my-repo`” or “Summarize the changes in pull request 42 in `my-repo`.”
+```sh
+claude mcp add --transport http bitbucket https://bitbucket-mcp.up.railway.app/mcp
+```
 
-See [client setup](docs/clients.md) for Claude Code, Cursor and VS Code, or [self-hosting](docs/hosting.md) to run your own server.
+Open Claude Code, run `/mcp`, select `bitbucket`, and choose **Authenticate**. See [Claude Code MCP setup](https://code.claude.com/docs/en/mcp).
+
+### Claude Desktop and web
+
+1. Open **Connectors** and choose **+ Add → Add custom connector**.
+2. Paste the remote MCP URL above, select **Continue**, and confirm the connector name.
+3. Select **Connect** and complete browser login. Enable the connector in your conversation.
+
+On managed workspaces, an owner may need to [add the connector](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) first.
+
+### Cursor
+
+Merge this entry into `.cursor/mcp.json` for one project or `~/.cursor/mcp.json` for all projects. Preserve any other servers already in the file.
+
+```json
+{
+  "mcpServers": {
+    "bitbucket": {
+      "url": "https://bitbucket-mcp.up.railway.app/mcp"
+    }
+  }
+}
+```
+
+In Cursor settings, find the Bitbucket MCP server and follow the login prompt. For Cursor CLI, run `agent mcp login bitbucket` and verify with `agent mcp list-tools bitbucket`.
+
+### VS Code with GitHub Copilot
+
+1. In the Command Palette, run **MCP: Add Server** and choose **HTTP**.
+2. Paste the remote MCP URL above, name the server `bitbucket`, and choose where to save it.
+3. Run **MCP: List Servers**, select `bitbucket`, and choose **Start**. Review the trust prompt and sign in.
+
+For manual configuration, use the [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+### Gemini CLI
+
+Merge this entry into `~/.gemini/settings.json`. Start a new Gemini CLI session and run `/mcp auth bitbucket`. See [Gemini CLI MCP setup](https://geminicli.com/docs/tools/mcp-server/).
+
+```json
+{
+  "mcpServers": {
+    "bitbucket": {
+      "httpUrl": "https://bitbucket-mcp.up.railway.app/mcp"
+    }
+  }
+}
+```
+
+### OpenCode
+
+Merge this entry into your project's `opencode.json`, then run `opencode mcp auth bitbucket`. See [OpenCode MCP setup](https://opencode.ai/docs/mcp-servers/).
+
+```json
+{
+  "mcp": {
+    "bitbucket": {
+      "type": "remote",
+      "url": "https://bitbucket-mcp.up.railway.app/mcp"
+    }
+  }
+}
+```
+
+### Other MCP agents
+
+Add a remote server named `bitbucket`, select **Streamable HTTP**, and paste the remote MCP URL including `/mcp`. Choose **OAuth** with automatic client registration. Leave custom headers and credentials empty. If your agent only supports stdio, use [local installation](#local-installation-stdio).
+
+### Verify the connection
+
+Sign in to Bitbucket and review the requested permissions. The server selects your workspace automatically if you have just one. If you have several, choose one in the browser. Try asking **“List the repositories in my connected workspace.”**
+
+Browser login has been tested with Codex, Claude Code, and Cursor CLI. The other client instructions are configuration guidance. See [client troubleshooting](docs/clients.md#troubleshooting-and-pending-verification) or [self-hosting](docs/hosting.md).
 
 ## Local browser login
 
