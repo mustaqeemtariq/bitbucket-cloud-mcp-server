@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bitbucket-cloud-mcp-server",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Sign in to Bitbucket Cloud to explore repositories, review changes, and manage pull requests.",
   "author": { "name": "Mustaqeem Tariq" },
   "repository": "https://github.com/mustaqeemtariq/bitbucket-cloud-mcp-server",

@@ -3,7 +3,7 @@
   "name": "io.github.mustaqeemtariq/bitbucket-cloud-mcp-server",
   "title": "Bitbucket Cloud MCP Server",
   "description": "Access Bitbucket Cloud repositories, pull requests, commits, and reviews.",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "repository": {
     "url": "https://github.com/mustaqeemtariq/bitbucket-cloud-mcp-server",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "npm",
       "identifier": "bitbucket-cloud-mcp-server",
-      "version": "2.1.1",
+      "version": "2.2.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {

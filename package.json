@@ -1,6 +1,6 @@
 {
   "name": "bitbucket-cloud-mcp-server",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "mcpName": "io.github.mustaqeemtariq/bitbucket-cloud-mcp-server",
   "description": "A Model Context Protocol server for Bitbucket Cloud repositories, pull requests, commits, and reviews.",
   "main": "dist/index.js",
