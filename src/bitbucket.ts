@@ -10,6 +10,7 @@ export interface Page<T> {
 }
 
 export interface Pagination { pageSize?: number; next?: string }
+export const pullRequestStates = ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"] as const;
 interface Repository { name: string; slug: string; full_name: string; is_private: boolean }
 interface Commit { hash: string; message?: string }
 interface Branch { name: string; target: Commit; merge_strategies?: string[]; default_merge_strategy?: string }
@@ -116,7 +117,7 @@ export function createBitbucketClient({ workspace, authorization, authentication
     return url;
   }
 
-  async function listPage<T>(endpoint: string, { pageSize = 30, next }: Pagination = {}): Promise<Page<T>> {
+  async function listPage<T>(endpoint: string, { pageSize = 30, next }: Pagination = {}, filters: Record<string, string> = {}): Promise<Page<T>> {
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new Error("pageSize must be an integer from 1 to 100");
     let target = endpoint;
     let responsePageSize = pageSize;
@@ -130,7 +131,7 @@ export function createBitbucketClient({ workspace, authorization, authentication
       target = url.href;
     }
     const data = await request<Partial<Page<T>>>("list", endpoint, () => bitbucket.get(target, {
-      ...(next === undefined ? { params: { pagelen: pageSize } } : {}),
+      ...(next === undefined ? { params: { ...filters, pagelen: pageSize } } : {}),
       // Bound collection responses, including an accidental file path in list_directory.
       maxContentLength: 4 * 1024 * 1024,
     }));
@@ -148,8 +149,8 @@ export function createBitbucketClient({ workspace, authorization, authentication
     return request<Repository>("getRepository", endpoint, () => bitbucket.get(endpoint));
   }
 
-  async function listPullRequests(repo: string, options: Pagination = {}) {
-    return listPage<PullRequest>(`${repoEndpoint(repo)}/pullrequests`, options);
+  async function listPullRequests(repo: string, { state, ...options }: Pagination & { state?: typeof pullRequestStates[number] } = {}) {
+    return listPage<PullRequest>(`${repoEndpoint(repo)}/pullrequests`, options, state ? { state } : {});
   }
 
   async function getPullRequest(repo: string, id: number) {
@@ -329,6 +330,11 @@ export function createBitbucketClient({ workspace, authorization, authentication
     return request<unknown>("requestChanges", endpoint, () => bitbucket.post(endpoint, {}));
   }
 
+  async function withdrawChangeRequest(repo: string, id: number) {
+    const endpoint = `${prEndpoint(repo, id)}/request-changes`;
+    return request<unknown>("withdrawChangeRequest", endpoint, () => bitbucket.delete(endpoint));
+  }
+
   async function declinePullRequest(repo: string, id: number) {
     const endpoint = `${prEndpoint(repo, id)}/decline`;
     return request<PullRequest>("declinePullRequest", endpoint, () => bitbucket.post(endpoint, {}));
@@ -339,10 +345,19 @@ export function createBitbucketClient({ workspace, authorization, authentication
     return request<unknown>("unapprovePullRequest", endpoint, () => bitbucket.delete(endpoint));
   }
 
-  async function resolveComment(repo: string, id: number, commentId: number) {
+  function commentResolutionEndpoint(repo: string, id: number, commentId: number) {
     if (!Number.isSafeInteger(commentId) || commentId <= 0) throw new Error("Comment ID must be a positive integer");
-    const endpoint = `${prEndpoint(repo, id)}/comments/${commentId}/resolve`;
+    return `${prEndpoint(repo, id)}/comments/${commentId}/resolve`;
+  }
+
+  async function resolveComment(repo: string, id: number, commentId: number) {
+    const endpoint = commentResolutionEndpoint(repo, id, commentId);
     return request<unknown>("resolveComment", endpoint, () => bitbucket.post(endpoint, {}));
+  }
+
+  async function reopenComment(repo: string, id: number, commentId: number) {
+    const endpoint = commentResolutionEndpoint(repo, id, commentId);
+    return request<unknown>("reopenComment", endpoint, () => bitbucket.delete(endpoint));
   }
 
   return {
@@ -351,7 +366,7 @@ export function createBitbucketClient({ workspace, authorization, authentication
     addComment, listCommits, getPullRequestDiff, getPullRequestComments, getPullRequestCommits,
     getPullRequestStatuses, getPullRequestConflicts, getPullRequestMergeChecks, getFile,
     listDirectory, listBranches, getBranch, requestChanges, declinePullRequest,
-    unapprovePullRequest, resolveComment,
+    unapprovePullRequest, withdrawChangeRequest, resolveComment, reopenComment,
   };
 }
 

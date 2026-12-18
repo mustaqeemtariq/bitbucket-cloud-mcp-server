@@ -1,7 +1,7 @@
 # <img src="plugins/bitbucket/.claude-plugin/icon.png" width="40" alt=""> Bitbucket Cloud MCP Server
 [![npm version](https://img.shields.io/npm/v/bitbucket-cloud-mcp-server)](https://www.npmjs.com/package/bitbucket-cloud-mcp-server)
 
-Explore repositories, review diffs, and manage pull requests from your AI client. This independent Model Context Protocol (MCP) server provides [25 tools](#tools) for Bitbucket Cloud.
+Explore repositories, review diffs, and manage pull requests from your AI client. This independent Model Context Protocol (MCP) server provides [28 tools](#tools) for Bitbucket Cloud.
 
 | Connection | What you need |
 | --- | --- |
@@ -246,15 +246,24 @@ Input:
 }
 ```
 
+### `get_repository`
+
+Get repository metadata, including visibility, links and the default branch when available.
+
+```json
+{ "repo": "my-repository" }
+```
+
 ### `list_pull_requests`
 
-Lists pull requests for a repository.
+Lists open pull requests by default. Set `state` to `OPEN`, `MERGED`, `DECLINED` or `SUPERSEDED` on the first page. When you supply `next`, its URL determines the filter.
 
 Input:
 
 ```json
 {
-  "repo": "my-repository"
+  "repo": "my-repository",
+  "state": "MERGED"
 }
 ```
 
@@ -394,6 +403,14 @@ Input:
 }
 ```
 
+### `withdraw_change_request`
+
+Withdraw your own request for changes on a pull request.
+
+```json
+{ "repo": "my-repository", "id": 123 }
+```
+
 ### `list_commits`
 
 Lists commits for a repository.
@@ -520,6 +537,14 @@ Resolve the thread identified by its comment ID using the documented comment res
 { "repo": "my-repository", "id": 123, "commentId": 456 }
 ```
 
+### `reopen_comment`
+
+Reopen a resolved thread using the ID of the resolved comment.
+
+```json
+{ "repo": "my-repository", "id": 123, "commentId": 456 }
+```
+
 Mutations return the API response; documented empty success bodies return `{ "success": true }`. HTTP failures return MCP error results.
 
 ## Required scopes
@@ -527,9 +552,9 @@ Mutations return the API response; documented empty success bodies return `{ "su
 | Operations | API token scopes | OAuth scopes |
 | --- | --- | --- |
 | Repositories, commits, source, branches | `read:repository:bitbucket` | `repository` |
-| PR reads, comments, statuses, merge checks, task status | `read:pullrequest:bitbucket` | `pullrequest` |
+| PR reads, listing comments, resolving or reopening threads, statuses, merge checks, task status | `read:pullrequest:bitbucket` | `pullrequest` |
 | PR diff/conflicts (including repository redirect) | Both read scopes above | `pullrequest`, `repository` |
-| PR creation, updates, comments, approvals, merges, declines, unapproval, requests for changes, comment resolution | `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket` | `pullrequest:write` |
+| PR creation, updates, posting comments, approvals, merges, declines, unapproval, requesting changes or withdrawing a request | `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket` | `pullrequest:write` |
 
 Scopes do not override repository permissions or restrictions. Browser login requires `account`, `repository` and `pullrequest:write` on the OAuth consumer. Local API-token mode uses Basic authentication with your Atlassian email and API token.
 

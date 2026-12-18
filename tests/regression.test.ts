@@ -119,6 +119,14 @@ test("repository slug and matching workspace use the same encoded endpoint", asy
   assert.match(calls[2].url!, /%7B12345678-1234-1234-1234-123456789abc%7D$/);
 });
 
+test("get_repository returns metadata for the configured workspace", async () => {
+  const data = { slug: "repo", mainbranch: { name: "main" } };
+  mock(() => ({ data }));
+  assert.deepEqual(await call("get_repository", { repo: "test-workspace/repo" }), data);
+  assert.equal(calls[0].url, base);
+  assert.equal(calls[0].method, "get");
+});
+
 test("malformed repository identifiers fail before reads and mutations", async () => {
   for (const repo of ["", "other/repo", "/repo", "test-workspace/", "a/b/c", "../repo", ".", "..", "repo?x=1", "repo#x", "repo%2Fother", "repo\\other", "repo\n"]) {
     await assert.rejects(api.getPullRequest(repo, 1));
@@ -162,6 +170,20 @@ test("MCP list tools expose the second page and preserve opaque cursors", async 
   }
 });
 
+test("PR state filters apply only to the initial page", async () => {
+  mock(() => ({ data: { values: [] } }));
+  const repo = "repo";
+  await invalid("list_pull_requests", { repo, state: "CLOSED" });
+  await call("list_pull_requests", { repo });
+  assert.deepEqual(calls[0].params, { pagelen: 30 });
+  await call("list_pull_requests", { repo, state: "MERGED", pageSize: 5 });
+  assert.deepEqual(calls[1].params, { state: "MERGED", pagelen: 5 });
+  const next = `${origin}${base}/pullrequests?state=MERGED&page=2&pagelen=5`;
+  await call("list_pull_requests", { repo, state: "OPEN", next });
+  assert.equal(calls[2].url, next);
+  assert.equal(calls[2].params, undefined);
+});
+
 test("pagination rejects oversized requests and invalid destinations before HTTP", async () => {
   await invalid("list_commits", { repo: "repo", pageSize: 101 });
   for (const next of ["https://evil.invalid/2.0" + base + "/commits", `${origin}${base}/pullrequests`, `${origin}${base}/commits/extra`, `${origin}${base}/commits?pagelen=101`, `${origin}${base}/commits?pagelen=0`, `${origin}${base}/commits#fragment`, "http://api.bitbucket.org/2.0" + base + "/commits", `https://user:password@api.bitbucket.org/2.0${base}/commits`]) {
@@ -181,6 +203,8 @@ test("continuation preserves pagelen when pageSize is omitted or changed", async
 });
 
 test("positive integer IDs and paired inline inputs are checked through MCP", async () => {
+  await invalid("reopen_comment", { repo: "repo", id: 1, commentId: 0 });
+  await invalid("withdraw_change_request", { repo: "repo", id: 0 });
   for (const name of ["get_pull_request", "merge_pull_request", "decline_pull_request", "resolve_comment", "get_pull_request_diff"]) {
     for (const id of [0, -1, 1.5]) await invalid(name, { repo: "repo", id, commentId: 1 });
   }
@@ -232,6 +256,7 @@ test("documented workflow mutations use precise HTTP methods and handle empty bo
   mock(() => ({ status: 204, data: undefined }));
   for (const [name, suffix, method] of [
     ["decline_pull_request", "/decline", "post"], ["unapprove_pull_request", "/approve", "delete"], ["resolve_comment", "/comments/7/resolve", "post"],
+    ["withdraw_change_request", "/request-changes", "delete"], ["reopen_comment", "/comments/7/resolve", "delete"],
   ]) {
     assert.deepEqual(await call(name, { repo: "repo", id: 1, commentId: 7 }), { success: true });
     const config = calls.at(-1)!;
@@ -371,7 +396,7 @@ test("review convenience response exposes continuation, commit hashes and trunca
 });
 
 test("all tools advertise accurate read annotations and package version", async () => {
-  const mutations = new Set(["create_pull_request", "update_pull_request", "approve_pull_request", "merge_pull_request", "comment_pull_request", "request_changes", "decline_pull_request", "unapprove_pull_request", "resolve_comment"]);
+  const mutations = new Set(["create_pull_request", "update_pull_request", "approve_pull_request", "merge_pull_request", "comment_pull_request", "request_changes", "withdraw_change_request", "decline_pull_request", "unapprove_pull_request", "resolve_comment", "reopen_comment"]);
   for (const tool of (await client.listTools()).tools) assert.equal(tool.annotations?.readOnlyHint, !mutations.has(tool.name), tool.name);
   const metadata = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   assert.equal(client.getServerVersion()?.version, metadata.version);

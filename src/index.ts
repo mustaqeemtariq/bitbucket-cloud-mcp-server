@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createBitbucketClient, mergeStrategies, defaultMaxBytes, maxReadBytes, type BitbucketClient } from "./bitbucket.js";
+import { createBitbucketClient, mergeStrategies, pullRequestStates, defaultMaxBytes, maxReadBytes, type BitbucketClient } from "./bitbucket.js";
 
 function jsonResult(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data === undefined || data === "" ? { success: true } : data, null, 2) }] };
@@ -121,12 +121,12 @@ const mutation = { readOnlyHint: false, destructiveHint: true, idempotentHint: f
 
 export function createServer(api: BitbucketClient) {
   const {
-    listRepositories, listPullRequests, getPullRequest, createPullRequest, updatePullRequest,
+    listRepositories, getRepository, listPullRequests, getPullRequest, createPullRequest, updatePullRequest,
     approvePullRequest, mergePullRequest, addComment, requestChanges, listCommits,
     getPullRequestDiff, getPullRequestComments, getPullRequestCommits, getMergeTaskStatus,
     getFile, listDirectory, getPullRequestStatuses, getPullRequestConflicts,
     getPullRequestMergeChecks, listBranches, getBranch, declinePullRequest,
-    unapprovePullRequest, resolveComment,
+    unapprovePullRequest, withdrawChangeRequest, resolveComment, reopenComment,
   } = api;
   // package.json exists beside dist/ in the published npm package as well as in source checkouts.
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
@@ -139,9 +139,16 @@ export function createServer(api: BitbucketClient) {
     try { return jsonResult(await listRepositories(options, includePrivate)); } catch (error) { return errorResult(error); }
   });
 
+  server.registerTool("get_repository", {
+    title: "Get Repository", description: "Get repository metadata including its default branch, visibility and links",
+    annotations: readOnly, inputSchema: z.object({ repo }),
+  }, async ({ repo }) => {
+    try { return jsonResult(await getRepository(repo)); } catch (error) { return errorResult(error); }
+  });
+
   server.registerTool("list_pull_requests", {
-    title: "List Pull Requests", description: "List one page of open pull requests for a repository",
-    annotations: readOnly, inputSchema: z.object({ repo, ...pagination }),
+    title: "List Pull Requests", description: "List one page of pull requests by state (default OPEN). With next, the continuation URL determines the state.",
+    annotations: readOnly, inputSchema: z.object({ repo, state: z.enum(pullRequestStates).optional(), ...pagination }),
   }, async ({ repo, ...options }) => {
     try { return jsonResult(await listPullRequests(repo, options)); } catch (error) { return errorResult(error); }
   });
@@ -320,11 +327,25 @@ export function createServer(api: BitbucketClient) {
     try { return jsonResult(await unapprovePullRequest(repo, id)); } catch (error) { return errorResult(error); }
   });
 
+  server.registerTool("withdraw_change_request", {
+    title: "Withdraw Change Request", description: "Withdraw the authenticated user's request for changes on a pull request",
+    annotations: { ...mutation, idempotentHint: true }, inputSchema: z.object({ repo, id }),
+  }, async ({ repo, id }) => {
+    try { return jsonResult(await withdrawChangeRequest(repo, id)); } catch (error) { return errorResult(error); }
+  });
+
   server.registerTool("resolve_comment", {
     title: "Resolve Comment", description: "Resolve the PR comment thread identified by commentId using the authenticated user",
     annotations: { ...mutation, idempotentHint: true }, inputSchema: z.object({ repo, id, commentId: z.number().int().positive() }),
   }, async ({ repo, id, commentId }) => {
     try { return jsonResult(await resolveComment(repo, id, commentId)); } catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("reopen_comment", {
+    title: "Reopen Comment", description: "Reopen a resolved pull request comment thread without deleting the comment",
+    annotations: { ...mutation, idempotentHint: true }, inputSchema: z.object({ repo, id, commentId: z.number().int().positive() }),
+  }, async ({ repo, id, commentId }) => {
+    try { return jsonResult(await reopenComment(repo, id, commentId)); } catch (error) { return errorResult(error); }
   });
 
   return server;
